@@ -22,6 +22,14 @@ node_modules
 .sass-cache
 
 # Build-specific
+/deps/
+/oidnDenoise/16.0/
+/oidnDenoise/17.0/
+/oidnDenoise/17.1/
+/oidnDenoise/runtime/
+/oidnDenoise/LICENSE
+/checks/*.exr
+/checks/*.png
 build/
 build/*
 build*/

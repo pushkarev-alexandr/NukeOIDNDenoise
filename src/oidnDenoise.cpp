@@ -8,120 +8,80 @@
 #include "oidnDenoise.hpp"
 #include "DDImage/Black.h"
 
+#include <algorithm>
+#include <stdexcept>
+
+using namespace DD::Image;
+
+namespace {
+void checkDevice(oidn::DeviceRef& device)
+{
+    const char* message = nullptr;
+    if (device.getError(message) != oidn::Error::None)
+        throw std::runtime_error(message ? message : "OIDN device error");
+}
+
+// OIDN's first scanline is the top of the image. Nuke planes can have a
+// non-zero origin and either interleaved or planar storage.
+size_t offset(const Box& box, int x, int y)
+{
+    return (static_cast<size_t>(box.t() - 1 - y) * box.w() + (x - box.x())) * 3;
+}
+
+oidn::BufferRef imageBuffer(oidn::DeviceRef& device, Iop& source, const Box& box)
+{
+    const size_t count = static_cast<size_t>(box.w()) * box.h() * 3;
+    auto buffer = device.newBuffer(count * sizeof(float));
+    checkDevice(device);
+    auto pixels = static_cast<float*>(buffer.getData());
+    if (!pixels)
+        throw std::runtime_error("Could not map input buffer");
+
+    Box bounds = source.info();
+    if (!bounds.intersects(box)) {
+        std::fill_n(pixels, count, 0.f);
+        return buffer;
+    }
+    bounds.intersect(box);
+    if (bounds != box)
+        std::fill_n(pixels, count, 0.f);
+    ImagePlane plane(bounds, false, Mask_RGB, 3);
+    source.fetchPlane(plane);
+    if (!plane.readable())
+        throw std::runtime_error("Could not read input plane");
+    for (int y = bounds.y(); y < bounds.t(); ++y) {
+        auto out = pixels + offset(box, bounds.x(), y);
+        for (int x = bounds.x(); x < bounds.r(); ++x)
+            for (int c = 0; c < 3; ++c)
+                *out++ = plane.at(x, y, c);
+    }
+    return buffer;
+}
+}
+
 void NukeOIDNDenoise::setupDevice()
 {
-    try
-    {
-        // create device
-        m_device = oidnNewDevice(static_cast<OIDNDeviceType>(m_deviceType));
-        
-        const char *errorMessage;
-        if (m_device.getError(errorMessage) != oidn::Error::None)
-            throw std::runtime_error(errorMessage);
+    if (m_device && m_activeDeviceType == m_deviceType &&
+        m_activeThreads == m_threads && m_activeAffinity == m_affinity)
+        return;
 
-        // set device parameters
-        m_device.set("numThreads", m_threads);
-        m_device.set("setAffinity", m_affinity);
-
-        // commit changes to the device
-        m_device.commit();
+    oidn::DeviceType type = oidn::DeviceType::Default;
+    if (m_deviceType == 1)
+        type = oidn::DeviceType::CPU;
+    else if (m_deviceType == 2)
+        type = oidn::DeviceType::CUDA;
+    auto device = oidn::newDevice(type);
+    checkDevice(device);
+    if (device.get<int>("type") == OIDN_DEVICE_TYPE_CPU) {
+        device.set("numThreads", m_threads);
+        device.set("setAffinity", m_affinity);
     }
-    catch (const std::exception &e)
-    {
-        std::string message = e.what();
-        error("[OIDN]: %s", message.c_str());
-    }
-}
-
-
-void NukeOIDNDenoise::setupFilter()
-{
-    try
-    {
-        // This can be an expensive operation, so try no to create a new filter for every image!
-        m_filter = m_device.newFilter(FilterTypes[m_filterType]);
-        
-        // set the images
-        m_filter.setImage("color", m_colorBuffer, oidn::Format::Float3, m_width, m_height);
-        m_filter.setImage("output", m_outputBuffer, oidn::Format::Float3, m_width, m_height);
-        
-        if (albedo_connected)
-        {
-            m_filter.setImage("albedo", m_albedoBuffer, oidn::Format::Float3, m_width, m_height);
-        }
-        
-        if (normal_connected)
-        {
-            m_filter.setImage("normal", m_normalBuffer, oidn::Format::Float3, m_width, m_height);
-        }
-        
-        // set filter parameters
-        if (m_filterType == 0) // RT
-        {
-            m_filter.set("hdr", m_hdr);
-            m_filter.set("srgb", m_srgb);
-        }
-        else if (m_filterType == 1) // RTLightmap
-        {
-            m_filter.set("directional", m_directional);
-        }
-        
-        if (m_inputScale > 0)
-        {
-            m_filter.set("inputScale", m_inputScale);
-        }
-        
-        if (m_maxMem > 0)
-        {
-            m_filter.set("maxMemoryMB", m_maxMem);
-        }
-        
-        oidn::Quality quality = oidn::Quality::Default;
-        if (m_quality == 1)
-        {
-            quality = oidn::Quality::High;
-        }
-        else if (m_quality == 2)
-        {
-            quality = oidn::Quality::Balanced;
-        }
-        else if (m_quality == 3)
-        {
-            quality = oidn::Quality::Fast;
-        }
-        
-        m_filter.set("quality", quality);
-        m_filter.set("cleanAux", m_cleanAux);
-        
-        // commit changes to the filter
-        m_filter.commit();
-    }
-    catch (const std::exception &e)
-    {
-        std::string message = e.what();
-        error("[OIDN]: %s", message.c_str());
-    }
-}
-
-
-void NukeOIDNDenoise::executeFilter()
-{
-    try
-    {
-        for (int i = 0; i < m_timesTorun; i++)
-        {
-            m_filter.execute();
-            
-            const char* errorMessage;
-            if (m_device.getError(errorMessage) != oidn::Error::None)
-                throw std::runtime_error(errorMessage);
-        }
-    }
-    catch (const std::exception &e)
-    {
-        std::string message = e.what();
-        error("[OIDN]: %s", message.c_str());
-    }
+    device.commit();
+    checkDevice(device);
+    m_device = device;
+    m_activeDeviceType = m_deviceType;
+    m_activeThreads = m_threads;
+    m_activeAffinity = m_affinity;
 }
 
 
@@ -139,15 +99,19 @@ const char* NukeOIDNDenoise::input_label(int n, char*) const
 void NukeOIDNDenoise::_validate(bool for_real)
 {
     copy_info();
+    set_out_channels(Mask_RGB, 0);
 }
 
 
 void NukeOIDNDenoise::getRequests(const DD::Image::Box& box, const DD::Image::ChannelSet& channels, int count, DD::Image::RequestOutput &reqData) const
 {
-    int nInputs = (int)getInputs().size();
-    for (int i = 0; i < nInputs; i++) {
-        const DD::Image::ChannelSet channels = input(i)->info().channels();
-        input(i)->request(channels, count);
+    reqData.request(&input0(), input0().info(), channels + Mask_RGB, count);
+    if (m_filterType == 0) {
+        for (int i = 1; i < 3; ++i) {
+            auto op = input(i);
+            if (op && !dynamic_cast<Black*>(op))
+                reqData.request(op, input0().info(), Mask_RGB, count);
+        }
     }
 }
 
@@ -158,10 +122,7 @@ void NukeOIDNDenoise::knobs(DD::Image::Knob_Callback f)
     DD::Image::Tooltip(f,
                        "default: select the likely fastest device (same as physical device with ID 0)\n"
                        "cpu: CPU device\n"
-                       "sycl: SYCL device (requires a supported Intel GPU)\n"
-                       "cuda: CUDA device (requires a supported NVIDIA GPU)\n"
-                       "hip: HIP device (requires a supported AMD GPU)\n"
-                       "metal: Metal device (requires a supported Apple GPU)");
+                       "cuda: CUDA device (requires a supported NVIDIA GPU)");
     
     DD::Image::Enumeration_knob(f, &m_filterType, FilterTypes, "Filter Type");
     DD::Image::Tooltip(f, "The RTLightmap is optimized for denoising HDR and normalized directional lightmaps");
@@ -195,158 +156,88 @@ void NukeOIDNDenoise::knobs(DD::Image::Knob_Callback f)
     DD::Image::Tooltip(f, "enables thread affinitization if it is necessary for achieving optimal performance");
     
     DD::Image::Int_knob(f, &m_maxMem, DD::Image::IRange(0, 1000), "Max Memory(MB)");
-    DD::Image::Int_knob(f, &m_timesTorun, DD::Image::IRange(0, 10), "Times to Run");
+    DD::Image::Int_knob(f, &m_timesTorun, DD::Image::IRange(1, 10), "Times to Run");
 }
 
 
-int NukeOIDNDenoise::knob_changed(DD::Image::Knob* k)
-{
-    if (k->is("Device Type") || k->is("Threads") || k->is("Affinity"))
-    {
-        setupDevice();
-        return 1;
-    }
-    
-    return 0;
-}
-
-
-void NukeOIDNDenoise::renderStripe(DD::Image::ImagePlane& outputPlane)
+void NukeOIDNDenoise::renderStripe(ImagePlane& output)
 {
     if (aborted() || cancelled())
         return;
-    
-    albedo_connected = true;
-    normal_connected = true;
-    
-    // albedo
-    if (dynamic_cast<DD::Image::Black*>(input(1)))
-    {
-        albedo_connected = false;
-    }
-    
-    // normal
-    if (dynamic_cast<DD::Image::Black*>(input(2)))
-    {
-        normal_connected = false;
-    }
-    
-    DD::Image::Format imageFormat = input0().format();
 
-    m_width = imageFormat.width();
-    m_height = imageFormat.height();
-    
-    auto bufferSize = m_width * m_height * m_numberOfInputChannels * sizeof(float);
+    try {
+        const Box box = output.bounds();
+        const ChannelSet passthrough = output.channels() - Mask_RGB;
+        if (!passthrough.empty()) {
+            ImagePlane other(box, false, passthrough);
+            input0().fetchPlane(other);
+            output.copyIntersectionFrom(other, true);
+            if (!(output.channels() & Mask_RGB))
+                return;
+        }
+        setupDevice();
+        auto filter = m_device.newFilter(FilterTypes[m_filterType]);
+        checkDevice(m_device);
+        auto color = imageBuffer(m_device, input0(), box);
+        auto result = m_device.newBuffer(static_cast<size_t>(box.w()) * box.h() * 3 * sizeof(float));
+        checkDevice(m_device);
+        filter.setImage("color", color, oidn::Format::Float3, box.w(), box.h());
+        filter.setImage("output", result, oidn::Format::Float3, box.w(), box.h());
 
-    // Allocate memory for each buffer
-    m_colorBuffer = m_device.newBuffer(bufferSize);
-    m_albedoBuffer = m_device.newBuffer(bufferSize);
-    m_normalBuffer = m_device.newBuffer(bufferSize);
-    m_outputBuffer = m_device.newBuffer(bufferSize);
-    
-    setupFilter();
-    
-    // Acquire pointers to the float data of each buffer
-    float* colorPtr = static_cast<float*>(m_colorBuffer.getData());
-    float* albedoPtr = static_cast<float*>(m_albedoBuffer.getData());
-    float* normalPtr = static_cast<float*>(m_normalBuffer.getData());
-    float* outputPtr = static_cast<float*>(m_outputBuffer.getData());
-
-    if (!colorPtr || !albedoPtr || !normalPtr)
-    {
-        // Handle error: Buffer allocation failed or pointers are null
-        error("Buffer data is nullptr");
-        return;
-    }
-    
-    for (auto i = 0; i < node_inputs(); ++i)
-    {
-        if (aborted() || cancelled())
-            return;
-
-        Iop* inputIop = dynamic_cast<Iop*>(input(i));
-        
-        // Can't figure out how to trigger this behavior, doesn't matter if input is connected or not.
-        if (inputIop == nullptr)
-            continue;
-       
-        // Validate input just in case before further processing.
-        if (!inputIop->tryValidate(true))
-            continue;
-    
-        // Set our input bounding box, this is what our inputs can give us.
-        DD::Image::Box imageBounds = inputIop->info();
-
-        // We're going to clip it to our format.
-        imageBounds.intersect(imageFormat);
-        const int fx = imageBounds.x();
-        const int fy = imageBounds.y();
-        const int fr = imageBounds.r();
-        const int ft = imageBounds.t();
-        
-        // Request input based on our format.
-        inputIop->request(fx, fy, fr, ft, m_inputChannels, 0);
-
-        // Fetch plane from input into the image plane.
-        DD::Image::ImagePlane inputPlane(imageBounds, false, m_inputChannels, m_numberOfInputChannels);
-        inputIop->fetchPlane(inputPlane);
-
-        auto chanStride = inputPlane.chanStride();
-    
-        // Iterate over each channel and get pixel values.
-        for (auto y = 0; y < ft; y++)
-        {
-            for (auto x = 0; x < fr; x++)
-            {
-                for (auto chanNo = 0; chanNo < m_numberOfInputChannels; chanNo++)
-                {
-                    const float* indata = &inputPlane.readable()[chanStride * chanNo];
-                    // Nuke bottom left is (0, 0) and image top left is (0, 0)
-                    size_t index = ((ft - y - 1) * fr + x) * m_numberOfInputChannels + chanNo;
-                    // Write to the appropriate buffer based on the channel number
-                    if (i == 0)
-                    {
-                        colorPtr[index] = indata[y * fr + x];
-                    }
-                    if (i == 1)
-                    {
-                        albedoPtr[index] = indata[y * fr + x];
-                    }
-                    if (i == 2)
-                    {
-                        normalPtr[index] = indata[y * fr + x];
-                    }
+        if (m_filterType == 0) {
+            const char* names[] = {"albedo", "normal"};
+            for (int i = 1; i < 3; ++i) {
+                auto op = input(i);
+                if (op && !dynamic_cast<Black*>(op)) {
+                    auto buffer = imageBuffer(m_device, *op, box);
+                    filter.setImage(names[i - 1], buffer, oidn::Format::Float3, box.w(), box.h());
                 }
             }
+            filter.set("hdr", m_hdr);
+            filter.set("srgb", m_srgb);
+            filter.set("cleanAux", m_cleanAux);
+        } else {
+            filter.set("directional", m_directional);
         }
-    }
-    
-    if (aborted() || cancelled())
-        return;
-    
-    // Execute denoise filter
-    executeFilter();
-    
-    // Copy final output into the image plane.
-    outputPlane.writable();
-    for (auto chanNo = 0; chanNo < m_numberOfInputChannels; chanNo++)
-    {
-        int c = -1;
-        if (chanNo == 0) c = outputPlane.chanNo(DD::Image::Channel::Chan_Red);
-        if (chanNo == 1) c = outputPlane.chanNo(DD::Image::Channel::Chan_Green);
-        if (chanNo == 2) c = outputPlane.chanNo(DD::Image::Channel::Chan_Blue);
-        if (c < 0)
-        {
-            continue;
+
+        if (m_inputScale > 0)
+            filter.set("inputScale", m_inputScale);
+        if (m_maxMem > 0)
+            filter.set("maxMemoryMB", m_maxMem);
+        const oidn::Quality quality[] = {oidn::Quality::Default, oidn::Quality::High,
+            oidn::Quality::Balanced,
+#if OIDN_VERSION >= 20300
+            oidn::Quality::Fast,
+#endif
+        };
+        const size_t qualityCount = sizeof(quality) / sizeof(quality[0]);
+        filter.set("quality", static_cast<size_t>(m_quality) < qualityCount
+            ? quality[m_quality] : oidn::Quality::Default);
+        filter.commit();
+        checkDevice(m_device);
+        for (int i = 0; i < std::max(1, m_timesTorun); ++i) {
+            if (aborted() || cancelled())
+                return;
+            filter.execute();
+            checkDevice(m_device);
         }
-        for (auto j = 0u; j < m_height; j++)
-        {
-            for (auto i = 0u; i < m_width; i++)
-            {
-                size_t index = ((m_height - j - 1) * m_width + i) * m_numberOfInputChannels + chanNo;
-                outputPlane.writableAt(i, j, c) = outputPtr[index];
+
+        auto pixels = static_cast<const float*>(result.getData());
+        if (!pixels)
+            throw std::runtime_error("Could not map output buffer");
+        output.makeWritable();
+        const Channel rgb[] = {Chan_Red, Chan_Green, Chan_Blue};
+        for (int c = 0; c < 3; ++c) {
+            const int component = output.chanNo(rgb[c]);
+            if (component < 0)
+                continue;
+            for (int y = box.y(); y < box.t(); ++y) {
+                const float* row = pixels + offset(box, box.x(), y) + c;
+                for (int x = box.x(); x < box.r(); ++x)
+                    output.writableAt(x, y, component) = row[(x - box.x()) * 3];
             }
         }
+    } catch (const std::exception& e) {
+        error("[OIDN] %s", e.what());
     }
-    
 }

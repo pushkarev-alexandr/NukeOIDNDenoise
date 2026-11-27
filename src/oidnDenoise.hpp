@@ -17,9 +17,13 @@
 static const char* const CLASS = "oidnDenoise";
 static const char* const HELP = "The Nuke plugin for Intel® Open Image Denoise library.";
 
-static const char* const DeviceTypes[] = {"default", "cpu", "sycl", "cuda", "hip", "metal", 0};
+static const char* const DeviceTypes[] = {"default", "cpu", "cuda", nullptr};
 static const char* const FilterTypes[] = {"RT", "RTLightmap", 0};
-static const char* const QualityTypes[] = {"default", "high", "balanced", "fast", 0};
+static const char* const QualityTypes[] = {"default", "high", "balanced",
+#if OIDN_VERSION >= 20300
+    "fast",
+#endif
+    nullptr};
 
 
 class NukeOIDNDenoise: public DD::Image::PlanarIop
@@ -37,25 +41,13 @@ class NukeOIDNDenoise: public DD::Image::PlanarIop
     int m_maxMem;
     int m_timesTorun;
     
-    DD::Image::ChannelSet m_inputChannels;
-    int m_numberOfInputChannels;
-    
-    unsigned int m_width;
-    unsigned int m_height;
-    
-    // This node channel connected
-    bool albedo_connected;
-    bool normal_connected;
-    
-    // OIDN
     oidn::DeviceRef m_device;
-    oidn::FilterRef m_filter;
+    int m_activeDeviceType = -1;
+    int m_activeThreads = -1;
+    bool m_activeAffinity = false;
 
-    oidn::BufferRef m_colorBuffer;
-    oidn::BufferRef m_albedoBuffer;
-    oidn::BufferRef m_normalBuffer;
-    oidn::BufferRef m_outputBuffer;
-    
+    void setupDevice();
+
 public:
     NukeOIDNDenoise(Node* node): PlanarIop(node)
     {
@@ -63,7 +55,7 @@ public:
         
         m_deviceType = 0;
         m_filterType = 0;
-        m_hdr = false;
+        m_hdr = true;
         m_srgb = false;
         m_directional = false;
         m_cleanAux = false;
@@ -74,24 +66,6 @@ public:
         m_maxMem = 0;
         m_timesTorun = 1;
 
-        m_inputChannels = DD::Image::Mask_RGB;
-        m_numberOfInputChannels = m_inputChannels.size();
-        
-        m_width = 0;
-        m_height = 0;
-        
-        albedo_connected = true;
-        normal_connected = true;
-        
-        m_device = nullptr;
-        m_filter = nullptr;
-
-        m_colorBuffer = nullptr;
-        m_albedoBuffer = nullptr;
-        m_normalBuffer = nullptr;
-        m_outputBuffer = nullptr;
-        
-        setupDevice();
     }
     
     const char* input_label(int n, char*) const override;
@@ -103,7 +77,7 @@ public:
     void renderStripe(DD::Image::ImagePlane& outputPlane) override;
         
     void knobs(DD::Image::Knob_Callback) override;
-    int knob_changed(DD::Image::Knob* k) override;
+
     
     virtual bool useStripes() const override;
     virtual bool renderFullPlanes() const override;
@@ -112,10 +86,6 @@ public:
     const char* node_help() const override { return HELP; }
     static const Iop::Description description;
     
-    // OIDN methods
-    void setupDevice();
-    void setupFilter();
-    void executeFilter();
 };
 
 
