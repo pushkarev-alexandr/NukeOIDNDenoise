@@ -1,7 +1,7 @@
 # Build each DLL against its installed NDK and stage a version-aware Windows package.
 $ErrorActionPreference = 'Stop'
 $out = Join-Path $PSScriptRoot 'oidnDenoise'
-foreach ($version in '16.0v7','17.0v2','17.1v2') {
+foreach ($version in '15.1v10','16.0v7','17.0v2','17.1v2') {
     $series = $version.Split('v')[0]
     $oidn = if ($series -eq '17.1') { '2.5.1' } else { '2.2.2' }
     $sdk = Join-Path $PSScriptRoot "deps/oidn-$oidn.x64.windows"

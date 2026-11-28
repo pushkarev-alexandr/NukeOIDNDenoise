@@ -61,13 +61,13 @@ The tested host and OIDN combinations are listed below.
 
 | Nuke | Open Image Denoise |
 | --- | --- |
-| 16.0v7, 17.0v2 | 2.2.2 |
+| 15.1v10, 16.0v7, 17.0v2 | 2.2.2 |
 | 17.1v2 | 2.5.1 |
 
 Install Visual Studio 2022 with the x64 C++ tools, a Windows SDK and CMake.
 Extract both [OIDN Windows x64 SDKs](https://github.com/RenderKit/oidn/releases)
 under `deps/` as `oidn-2.2.2.x64.windows` and `oidn-2.5.1.x64.windows`.
-Run `.\build.ps1` from PowerShell with the three Nuke installations under
+Run `.\build.ps1` from PowerShell with the four Nuke installations under
 `C:\Program Files`. The script stages a complete package in `oidnDenoise/`.
 To install, add the following line to your Nuke user init.py, adjusting the path.
 

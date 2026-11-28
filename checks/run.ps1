@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('16.0v7','17.0v2','17.1v2')][string]$Version = '16.0v7',
+    [ValidateSet('15.1v10','16.0v7','17.0v2','17.1v2')][string]$Version = '16.0v7',
     [string]$Case = 'beauty',
     [ValidateSet('default','cpu','cuda')][string]$Device = 'default'
 )

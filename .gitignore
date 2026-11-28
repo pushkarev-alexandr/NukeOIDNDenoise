@@ -23,6 +23,7 @@ node_modules
 
 # Build-specific
 /deps/
+/oidnDenoise/15.1/
 /oidnDenoise/16.0/
 /oidnDenoise/17.0/
 /oidnDenoise/17.1/
