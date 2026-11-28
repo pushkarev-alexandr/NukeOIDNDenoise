@@ -45,7 +45,7 @@ add_subdirectory(src)
 
 # Nuke home directory
 if(WIN32 AND NOT CYGWIN)
-  get_filename_component(Nuke_HOME_DIR "c:/Users/$ENV{USERNAME}/.nuke/" ABSOLUTE)
+  get_filename_component(Nuke_HOME_DIR "$ENV{USERPROFILE}/.nuke/" ABSOLUTE)
 else()
   get_filename_component(Nuke_HOME_DIR "$ENV{HOME}/.nuke/" ABSOLUTE)
 endif()

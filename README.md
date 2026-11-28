@@ -56,93 +56,32 @@ Optionally,
 
 ### Windows
 
+The Windows package supports CPU and NVIDIA CUDA. HDR is enabled by default.
+The tested host and OIDN combinations are listed below.
+
+| Nuke | Open Image Denoise |
+| --- | --- |
+| 15.1v10, 16.0v7, 17.0v2 | 2.2.2 |
+| 17.1v2 | 2.5.1 |
+
+Install Visual Studio 2022 with the x64 C++ tools, a Windows SDK and CMake.
+Extract both [OIDN Windows x64 SDKs](https://github.com/RenderKit/oidn/releases)
+under `deps/` as `oidn-2.2.2.x64.windows` and `oidn-2.5.1.x64.windows`.
+Run `.\build.ps1` from PowerShell with the four Nuke installations under
+`C:\Program Files`. The script stages a complete package in `oidnDenoise/`.
+Copy the entire `oidnDenoise` folder into `%USERPROFILE%\.nuke\`.
+Append the following line to `%USERPROFILE%\.nuke\init.py` (create the file if needed), then restart Nuke.
+
+```python
+nuke.pluginAddPath("./oidnDenoise")
 ```
-curl -OL https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x64.windows.zip
-unzip oidn-2.3.3.x64.windows.zip
 
-git clone https://github.com/twins-annning/NukeOIDNDenoise.git
-
-cd NukeOIDNDenoise
-
-mkdir build && cd build
-
-cmake -G "Visual Studio 16 2019" -DCMAKE_PREFIX_PATH="/path/to/NukePATH"  -DOIDN_ROOT=/path/to/oidn-2.3.3.x64.windows  -DCMAKE_BUILD_TYPE=Release ..
-
-cmake --build . --config Release
-
-cmake --install . --config Release
-
-
-Optionally I,
-
-// If Nuke crashes when launching the oidenDenoise plugin.
-// Maybe need to compile oidn-2.3.3
-
-install ispc-v1.27.0-windows
-
-add \path\to\ispc-v1.27.0-windows\bin to Environment PATH 
-
-install intel-onetbb-2022.2.0.506_offline.exe 
-
-add \path\to\Intel\oneAPI\tbb\2022.2\bin to Environment PATH
-
-// URLs:
-https://github.com/ispc/ispc/releases/download/v1.27.0/ispc-v1.27.0-windows.zip
-https://registrationcenter-download.intel.com/akdlm/IRC_NAS/d6497040-a73d-435a-a018-a6040bdf39ec/intel-onetbb-2022.2.0.506_offline.exe
-
-// download and extract oidn-2.3.3.src.tar.gz
-curl -OL https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.src.tar.gz
-
-cd oidn-2.3.3
-
-mkdir build && cd build
-
-cmake -G "Visual Studio 16 2019" -DCMAKE_BUILD_TYPE=Release ..
-cmake --build . --config Release
-
-// Important
-- move Release folder to oidn-2.3.3
-
-- Rename Release to lib
-
-- add path/to/oidn-2.3.3/lib to Environment PATH
-
-// install Nuke oidnDenoise
-
-git clone https://github.com/twins-annning/NukeOIDNDenoise.git
-
-cd NukeOIDNDenoise
-
-mkdir build && cd build
-
-cmake -G "Visual Studio 16 2019" -DCMAKE_PREFIX_PATH="/path/to/NukePATH"  -DOIDN_ROOT=/path/to/oidn-2.3.3  DCMAKE_BUILD_TYPE=Release ..
-
-cmake --build . --config Release
-
-cmake --install . --config Release
-
-
-Optionally II,
-
-// If create the NukeOIDNDenoise plugin on one machine, and want to migrate it to another machine.
-
-copy plugin oidnDenoise to another machine
-
-add nuke.pluginAddPath('C:/Users/Your-name/.nuke/oidnDenoise') to init.py
-
-copy oidn-2.3.3 folder to another machine 
-
-add path/to/oidn-2.3.3/lib to Environment PATH
-
-install ispc-v1.27.0-windows
-
-add \path\to\ispc-v1.27.0-windows\bin to Environment PATH 
-
-install intel-onetbb-2022.2.0.506_offline.exe 
-
-add \path\to\Intel\oneAPI\tbb\2022.2\bin to Environment PATH
-
-```
+To test a build in isolation, generate the small fixtures with
+`python checks/make_fixture.py` (NumPy and Pillow), then run
+`.\checks\run.ps1 -Version 17.1v2 -Device cuda`. Use `cpu` to test CPU rendering.
+For the interactive Cycles comparison, generate its two EXRs once with Blender
+5.2 using `blender --background --factory-startup --python checks/render_fixture.py`,
+then run `.\open-demo.ps1 -Version 17.1`.
 
 ### Ubuntu
 

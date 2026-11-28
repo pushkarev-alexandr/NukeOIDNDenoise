@@ -1,0 +1,86 @@
+version 15.1 v10
+python {__import__('runpy').run_path(__import__('os').environ['OIDN_DEMO_INIT']) is not None if 'OIDN_DEMO_INIT' in __import__('os').environ else True}
+Root {
+ inputs 0
+ format "2048 1556 0 0 2048 1556 1 2K_Super_35(full-ap)"
+ proxy_type scale
+ proxy_format "1024 778 0 0 1024 778 1 1K_Super_35(full-ap)"
+ colorManagement Nuke
+ workingSpaceLUT 0
+ monitorLut sRGB
+ monitorOutLUT rec709
+ int8Lut 0
+ int16Lut 0
+ logLut 0
+ floatLut 0
+}
+Read {
+ inputs 0
+ file_type exr
+ file "\[file dirname \[value root.name]]/cycles-512spp.exr"
+ raw true
+ name Read2
+ xpos 340
+}
+add_layer {ViewLayer_Combined ViewLayer_Combined.red ViewLayer_Combined.green ViewLayer_Combined.blue ViewLayer_Combined.alpha}
+Shuffle2 {
+ in1 ViewLayer_Combined
+ mappings "4 ViewLayer_Combined.red 0 0 rgba.red 0 0 ViewLayer_Combined.green 0 1 rgba.green 0 1 ViewLayer_Combined.blue 0 2 rgba.blue 0 2 ViewLayer_Combined.alpha 0 3 rgba.alpha 0 3"
+ name Shuffle2
+ label ViewLayer_Combined
+ xpos 340
+ ypos 120
+}
+Read {
+ inputs 0
+ file_type exr
+ file "\[file dirname \[value root.name]]/cycles-4spp.exr"
+ raw true
+ name Read1
+ xpos 0
+}
+set Nfdb2e500 [stack 0]
+Shuffle2 {
+ in1 ViewLayer_Combined
+ mappings "4 ViewLayer_Combined.red 0 0 rgba.red 0 0 ViewLayer_Combined.green 0 1 rgba.green 0 1 ViewLayer_Combined.blue 0 2 rgba.blue 0 2 ViewLayer_Combined.alpha 0 3 rgba.alpha 0 3"
+ name Shuffle1
+ label ViewLayer_Combined
+ xpos -140
+ ypos 120
+}
+set Nfdb2ef00 [stack 0]
+push $Nfdb2e500
+add_layer {ViewLayer_Denoising_Normal ViewLayer_Denoising_Normal.X ViewLayer_Denoising_Normal.Y ViewLayer_Denoising_Normal.Z}
+Shuffle2 {
+ in1 ViewLayer_Denoising_Normal
+ mappings "4 ViewLayer_Denoising_Normal.X 0 0 rgba.red 0 0 ViewLayer_Denoising_Normal.Y 0 1 rgba.green 0 1 ViewLayer_Denoising_Normal.Z 0 2 rgba.blue 0 2 black -1 -1 rgba.alpha 0 3"
+ name Shuffle4
+ label ViewLayer_Denoising_Normal
+ xpos 140
+ ypos 120
+}
+push $Nfdb2e500
+add_layer {ViewLayer_Denoising_Albedo ViewLayer_Denoising_Albedo.red ViewLayer_Denoising_Albedo.green ViewLayer_Denoising_Albedo.blue}
+Shuffle2 {
+ in1 ViewLayer_Denoising_Albedo
+ mappings "4 ViewLayer_Denoising_Albedo.red 0 0 rgba.red 0 0 ViewLayer_Denoising_Albedo.green 0 1 rgba.green 0 1 ViewLayer_Denoising_Albedo.blue 0 2 rgba.blue 0 2 black -1 -1 rgba.alpha 0 3"
+ name Shuffle3
+ label ViewLayer_Denoising_Albedo
+ xpos 0
+ ypos 120
+}
+push $Nfdb2ef00
+oidnDenoise {
+ inputs 3
+ HDR true
+ name oidnDenoise1
+ selected true
+ xpos -140
+ ypos 265
+}
+Viewer {
+ inputs 3
+ name Viewer1
+ xpos 0
+ ypos 375
+}
