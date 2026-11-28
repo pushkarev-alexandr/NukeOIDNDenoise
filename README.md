@@ -69,10 +69,11 @@ Extract both [OIDN Windows x64 SDKs](https://github.com/RenderKit/oidn/releases)
 under `deps/` as `oidn-2.2.2.x64.windows` and `oidn-2.5.1.x64.windows`.
 Run `.\build.ps1` from PowerShell with the four Nuke installations under
 `C:\Program Files`. The script stages a complete package in `oidnDenoise/`.
-To install, add the following line to your Nuke user init.py, adjusting the path.
+Copy the entire `oidnDenoise` folder into `%USERPROFILE%\.nuke\`.
+Append the following line to `%USERPROFILE%\.nuke\init.py` (create the file if needed), then restart Nuke.
 
 ```python
-nuke.pluginAddPath("D:/plugins/oidnDenoise")
+nuke.pluginAddPath("./oidnDenoise")
 ```
 
 To test a build in isolation, generate the small fixtures with

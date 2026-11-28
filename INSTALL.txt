@@ -1,0 +1,13 @@
+oidnDenoise for Nuke on Windows x64
+Supported versions: 15.1v10, 16.0v7, 17.0v2 and 17.1v2. Devices: CPU and NVIDIA CUDA.
+
+1. In Windows Explorer, open %USERPROFILE%\.nuke\ (create the folder if needed).
+2. Extract the entire oidnDenoise folder from the ZIP into that folder.
+   The plugin loader should now be at %USERPROFILE%\.nuke\oidnDenoise\init.py.
+3. Open %USERPROFILE%\.nuke\init.py, or create it if needed.
+   Append this line to that file:
+
+   nuke.pluginAddPath("./oidnDenoise")
+
+4. Restart Nuke. Press Tab and type oidnDenoise, or choose Filter > oidnDenoise
+   from the Nodes menu. The plugin selects the DLLs for the running Nuke version.
